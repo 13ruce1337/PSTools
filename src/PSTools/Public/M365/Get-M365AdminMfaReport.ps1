@@ -18,27 +18,32 @@ function Get-M365AdminMfaReport {
                                        AdminAgents / HelpdeskAgents. Its members live in the
                                        partner's tenant, so their MFA cannot be read here.
 
-        Report objects are written to the pipeline and exported to CSV in
-        -OutputPath unless -NoExport is specified.
+        Report objects are written to the pipeline. Use -Export to also save
+        them to a CSV file in -OutputPath.
 
     .PARAMETER IncludeEligible
         Also include PIM eligible role assignments (requires Entra ID P2).
 
-    .PARAMETER OutputPath
-        Folder for the CSV export. Created if it does not exist.
-        Default: $env:TEMP\PSTools
+    .PARAMETER Export
+        Also write the report to a CSV file in -OutputPath.
 
-    .PARAMETER NoExport
-        Do not write a CSV file.
+    .PARAMETER OutputPath
+        Folder for the CSV export when -Export is used. Created if it does not exist.
+        Default: $env:TEMP\PSTools
 
     .EXAMPLE
         Get-M365AdminMfaReport | Format-Table -AutoSize
 
     .EXAMPLE
-        Get-M365AdminMfaReport -IncludeEligible -OutputPath C:\Temp
+        Get-M365AdminMfaReport -Export
+
+        Exports the report to a CSV file in $env:TEMP\PSTools.
 
     .EXAMPLE
-        Get-M365AdminMfaReport -NoExport | Where-Object MfaStatus -notin 'Enabled', 'Phishing-resistant'
+        Get-M365AdminMfaReport -IncludeEligible -Export -OutputPath C:\Temp
+
+    .EXAMPLE
+        Get-M365AdminMfaReport | Where-Object MfaStatus -notin 'Enabled', 'Phishing-resistant'
 
     .NOTES
         Requires the Microsoft.Graph.Authentication module and the delegated scopes:
@@ -50,11 +55,15 @@ function Get-M365AdminMfaReport {
     param(
         [switch]$IncludeEligible,
 
-        [ValidateNotNullOrEmpty()]
-        [string]$OutputPath = (Join-Path $env:TEMP 'PSTools'),
+        [switch]$Export,
 
-        [switch]$NoExport
+        [ValidateNotNullOrEmpty()]
+        [string]$OutputPath = (Join-Path $env:TEMP 'PSTools')
     )
+
+    if ($PSBoundParameters.ContainsKey('OutputPath') -and -not $Export) {
+        Write-Warning '-OutputPath is only used with -Export. No CSV will be written.'
+    }
 
     $graphScopes = @(
         'User.Read.All'
@@ -343,7 +352,7 @@ function Get-M365AdminMfaReport {
         Write-Warning "$($atRisk.Count) admin(s) have no app/token-based MFA registered."
     }
 
-    if (-not $NoExport) {
+    if ($Export) {
         if (-not (Test-Path -LiteralPath $OutputPath)) {
             $null = New-Item -ItemType Directory -Path $OutputPath -Force
         }

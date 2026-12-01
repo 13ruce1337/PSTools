@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- `Get-M365AdminMfaReport` no longer writes a CSV file by default. The report
+  is always written to the pipeline; use the new `-Export` switch to also save
+  it as CSV in `-OutputPath` (default still `$env:TEMP\PSTools`). Passing
+  `-OutputPath` without `-Export` shows a warning and writes no file.
+
+### Removed
+- `Get-M365AdminMfaReport`: the `-NoExport` switch, since not exporting is now
+  the default. Scripts that pass `-NoExport` must remove it.
+
 ## [0.8.0]
 
 ### Added
