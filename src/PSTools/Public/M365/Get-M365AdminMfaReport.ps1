@@ -18,6 +18,11 @@ function Get-M365AdminMfaReport {
                                        AdminAgents / HelpdeskAgents. Its members live in the
                                        partner's tenant, so their MFA cannot be read here.
 
+        Each row also includes LastSignIn, the user's last interactive sign-in
+        (local time). An empty LastSignIn means the user has never signed in, or
+        sign-in data is not available in this tenant (a warning is shown). Use it
+        to tell accounts that never set up MFA apart from accounts that are unused.
+
         Report objects are written to the pipeline. Use -Export to also save
         them to a CSV file in -OutputPath.
 
@@ -45,11 +50,25 @@ function Get-M365AdminMfaReport {
     .EXAMPLE
         Get-M365AdminMfaReport | Where-Object MfaStatus -notin 'Enabled', 'Phishing-resistant'
 
+    .EXAMPLE
+        Get-M365AdminMfaReport |
+            Where-Object { $_.MfaStatus -in 'Disabled', 'Weak (phone only)' -and
+                           (-not $_.LastSignIn -or $_.LastSignIn -lt (Get-Date).AddDays(-30)) }
+
+        Lists admins without app/token-based MFA who have not signed in for 30 days
+        (or ever). These are often accounts that were set up but never used.
+
     .NOTES
         Requires the Microsoft.Graph.Authentication module and the delegated scopes:
             User.Read.All, RoleManagement.Read.Directory, GroupMember.Read.All,
-            UserAuthenticationMethod.Read.All
+            UserAuthenticationMethod.Read.All, AuditLog.Read.All
         An existing Graph session with these scopes is reused.
+
+        LastSignIn comes from the user's signInActivity, which requires an
+        Entra ID P1/P2 license and a role that can read sign-in logs (for
+        example Global Reader, Reports Reader or Security Reader). If it cannot
+        be read, LastSignIn is left empty and the rest of the report still runs.
+        Entra ID updates this value with a delay of up to a few hours.
     #>
     [CmdletBinding()]
     param(
@@ -70,6 +89,7 @@ function Get-M365AdminMfaReport {
         'RoleManagement.Read.Directory'
         'GroupMember.Read.All'
         'UserAuthenticationMethod.Read.All'
+        'AuditLog.Read.All'
     )
     Assert-MgGraphConnection -Scopes $graphScopes
 
@@ -84,6 +104,19 @@ function Get-M365AdminMfaReport {
                 foreach ($entry in @($page.value)) { $entry }
             }
             $Uri = $page.'@odata.nextLink'
+        }
+    }
+
+    # Converts a Graph date value (string in Windows PowerShell, DateTime in
+    # PowerShell 7) to a local DateTime, or $null if empty or unparseable.
+    function ConvertTo-LocalDateTime {
+        param($Value)
+        if (-not $Value) { return $null }
+        try {
+            return ([datetime]$Value).ToLocalTime()
+        }
+        catch {
+            return $null
         }
     }
 
@@ -268,19 +301,49 @@ function Get-M365AdminMfaReport {
 
     $report = [System.Collections.Generic.List[object]]::new()
 
+    $userSelect = 'id,displayName,userPrincipalName,accountEnabled'
+
+    # signInActivity needs Entra ID P1/P2, AuditLog.Read.All and a role that can
+    # read sign-in logs. If it fails once for a reason other than "user not
+    # found", stop requesting it and continue without LastSignIn.
+    $signInActivityAvailable = $true
+
     foreach ($userId in @($admins.Keys)) {
         $displayName    = $userId
         $upn            = $null
         $accountEnabled = $null
+        $lastSignIn     = $null
+        $user           = $null
 
-        try {
-            $user = Invoke-MgGraphRequest -Method GET -Uri "v1.0/users/$($userId)?`$select=id,displayName,userPrincipalName,accountEnabled" -OutputType PSObject -ErrorAction Stop
+        if ($signInActivityAvailable) {
+            try {
+                $user = Invoke-MgGraphRequest -Method GET -Uri "v1.0/users/$($userId)?`$select=$userSelect,signInActivity" -OutputType PSObject -ErrorAction Stop
+            }
+            catch {
+                $message = [string]$_.Exception.Message
+                if ($message -notmatch 'NotFound|404') {
+                    $signInActivityAvailable = $false
+                    Write-Warning "Last sign-in data is not available (requires Entra ID P1/P2, AuditLog.Read.All and a role that can read sign-in logs). LastSignIn will be empty. Details: $message"
+                }
+            }
+        }
+
+        if (-not $user) {
+            try {
+                $user = Invoke-MgGraphRequest -Method GET -Uri "v1.0/users/$($userId)?`$select=$userSelect" -OutputType PSObject -ErrorAction Stop
+            }
+            catch {
+                Write-Warning "Could not read user $($userId): $($_.Exception.Message)"
+            }
+        }
+
+        if ($user) {
             $displayName    = $user.displayName
             $upn            = $user.userPrincipalName
             $accountEnabled = $user.accountEnabled
-        }
-        catch {
-            Write-Warning "Could not read user $($userId): $($_.Exception.Message)"
+            if ($user.signInActivity) {
+                $lastSignIn = ConvertTo-LocalDateTime $user.signInActivity.lastSignInDateTime
+            }
         }
 
         Write-Verbose "Checking authentication methods for $(if ($upn) { $upn } else { $userId })"
@@ -323,6 +386,7 @@ function Get-M365AdminMfaReport {
             DisplayName       = $displayName
             UserPrincipalName = $upn
             AccountEnabled    = $accountEnabled
+            LastSignIn        = $lastSignIn
             Roles             = (@($admins[$userId]) | Sort-Object) -join '; '
             MfaStatus         = $mfaStatus
             StrongestMethod   = $strongestMethod
@@ -336,6 +400,7 @@ function Get-M365AdminMfaReport {
             DisplayName       = $external.DisplayName
             UserPrincipalName = $null
             AccountEnabled    = $null
+            LastSignIn        = $null
             Roles             = (@($external.Roles) | Sort-Object) -join '; '
             MfaStatus         = 'External (partner tenant)'
             StrongestMethod   = $null

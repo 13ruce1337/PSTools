@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- `Get-M365AdminMfaReport`: new `LastSignIn` column with each admin's last
+  interactive sign-in (local time), so accounts that never set up MFA can be
+  told apart from accounts that are unused. It is empty when the user has
+  never signed in or sign-in data is unavailable. Reading it adds the
+  `AuditLog.Read.All` Graph scope and needs Entra ID P1/P2 and a role that can
+  read sign-in logs; without these, a warning is shown and the rest of the
+  report still runs.
+
 ### Changed
 - `Get-M365AdminMfaReport` no longer writes a CSV file by default. The report
   is always written to the pipeline; use the new `-Export` switch to also save
