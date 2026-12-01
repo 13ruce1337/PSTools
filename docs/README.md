@@ -35,8 +35,7 @@
 | [Get-M365License](M365/Get-M365License.md) | Reports the last sign-in of licensed Microsoft 365 users, to find licenses that are assigned but not used. |
 | [Get-M365MailboxSpaceReport](M365/Get-M365MailboxSpaceReport.md) | Analyzes where space is being used in an Exchange Online mailbox. |
 | [Get-M365PasswordLastSet](M365/Get-M365PasswordLastSet.md) | Shows the Microsoft 365 users whose password was set longest ago. |
-| [Get-M365Room](M365/Get-M365Room.md) | Searches for Microsoft 365 room mailboxes. |
-| [Get-M365RoomList](M365/Get-M365RoomList.md) | Lists Microsoft 365 room lists (locations/buildings). |
+| [Get-M365Room](M365/Get-M365Room.md) | Gets Microsoft 365 room mailboxes and the room lists they belong to. |
 | [Get-M365User](M365/Get-M365User.md) | Shows a brief overview of a Microsoft 365 user, similar to the user page in the Microsoft 365 admin center. |
 
 ## Network
