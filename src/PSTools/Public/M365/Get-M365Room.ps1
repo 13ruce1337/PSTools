@@ -1,39 +1,87 @@
 function Get-M365Room {
     <#
     .SYNOPSIS
-        Searches for Microsoft 365 room mailboxes.
+        Gets Microsoft 365 room mailboxes and the room lists they belong to.
 
     .DESCRIPTION
-        With no -RoomList, returns all room mailboxes in the tenant. With -RoomList
-        (or piped output from Get-M365RoomList), returns the rooms that belong to
-        those room lists.
+        Returns room mailboxes from Exchange Online with the room lists
+        (locations/buildings) each room belongs to and, by default, room details
+        (capacity, building, floor, city) from Get-Place.
 
-    .PARAMETER RoomList
-        One or more room list identities (name or SMTP address). Accepts pipeline
-        input from Get-M365RoomList.
+        Every row has the same columns. RoomList contains all room lists the room
+        belongs to, joined with '; ', and is empty when the room is not in any
+        room list.
+
+        Use -RoomList to only return rooms in matching room lists, and
+        -ListRoomLists to return the room lists themselves instead of rooms.
 
     .PARAMETER Name
         Wildcard filter matched against the room Name or DisplayName.
+
+    .PARAMETER RoomList
+        One or more wildcard patterns matched against the room list Name,
+        DisplayName or PrimarySmtpAddress. Only rooms in a matching room list are
+        returned. With -ListRoomLists, filters the room lists that are returned.
+        Accepts pipeline input by property name (RoomList).
+
+    .PARAMETER ListRoomLists
+        Returns room lists (Name, DisplayName, PrimarySmtpAddress, RoomCount)
+        instead of rooms, including room lists with no rooms.
+
+    .PARAMETER Basic
+        Skips the Get-Place lookup and omits the Capacity, Building, Floor and
+        City columns. Faster on large tenants.
 
     .PARAMETER UserPrincipalName
         Optional UPN used if a new Exchange Online connection is required.
 
     .EXAMPLE
+        Get-M365Room
+
+        Lists all rooms with their room lists and room details.
+
+    .EXAMPLE
         Get-M365Room -Name '*Conf*'
 
-    .EXAMPLE
-        Get-M365Room -RoomList 'Dallas Office'
+        Lists rooms whose name contains "Conf".
 
     .EXAMPLE
-        Get-M365RoomList | Out-GridView -PassThru | Get-M365Room
+        Get-M365Room -RoomList '*Dallas*'
+
+        Lists the rooms in every room list whose name contains "Dallas".
+
+    .EXAMPLE
+        Get-M365Room -ListRoomLists
+
+        Lists all room lists with the number of rooms in each.
+
+    .EXAMPLE
+        Get-M365Room -Basic | Export-Csv -Path .\rooms.csv -NoTypeInformation
+
+        Exports room names, addresses and room lists without the Get-Place lookup.
+
+    .OUTPUTS
+        System.Management.Automation.PSCustomObject
+
+        Rooms: Name, DisplayName, PrimarySmtpAddress, RoomList, Capacity,
+        Building, Floor, City (the last four are omitted with -Basic).
+
+        Room lists (-ListRoomLists): Name, DisplayName, PrimarySmtpAddress,
+        RoomCount.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'Rooms')]
     param(
         [Parameter(Position = 0, ValueFromPipelineByPropertyName)]
-        [Alias('PrimarySmtpAddress')]
         [string[]]$RoomList,
 
+        [Parameter(ParameterSetName = 'Rooms')]
         [string]$Name = '*',
+
+        [Parameter(Mandatory, ParameterSetName = 'RoomLists')]
+        [switch]$ListRoomLists,
+
+        [Parameter(ParameterSetName = 'Rooms')]
+        [switch]$Basic,
 
         [string]$UserPrincipalName
     )
@@ -41,37 +89,193 @@ function Get-M365Room {
     begin {
         Assert-ExchangeOnlineConnection -UserPrincipalName $UserPrincipalName
 
-        $properties = @('Name', 'DisplayName', 'PrimarySmtpAddress')
+        # Collect -RoomList patterns from parameters and pipeline; resolve once in end.
+        $patterns = [System.Collections.Generic.List[string]]::new()
     }
 
     process {
-        # No room list given: search every room mailbox in the tenant.
-        if (-not $RoomList) {
-            $rooms = Get-EXOMailbox -RecipientTypeDetails RoomMailbox -ResultSize Unlimited
-            $rooms | Where-Object { ($_.Name -like $Name) -or ($_.DisplayName -like $Name) } | Select-Object -Property $properties
-            return
+        foreach ($pattern in $RoomList) {
+            if (-not [string]::IsNullOrWhiteSpace($pattern)) {
+                $patterns.Add($pattern)
+            }
+        }
+    }
+
+    end {
+        $allLists = @(Get-DistributionGroup -RecipientTypeDetails RoomList -ResultSize Unlimited)
+
+        # Resolve -RoomList patterns to room lists (deduplicated by SMTP address).
+        $selected = [ordered]@{}
+        if ($patterns.Count -gt 0) {
+            foreach ($pattern in $patterns) {
+                $hits = @($allLists | Where-Object {
+                        ($_.Name -like $pattern) -or
+                        ($_.DisplayName -like $pattern) -or
+                        ("$($_.PrimarySmtpAddress)" -like $pattern)
+                    })
+
+                if ($hits.Count -eq 0) {
+                    Write-Warning "No room list matches '$pattern'."
+                }
+
+                foreach ($hit in $hits) {
+                    $selected["$($hit.PrimarySmtpAddress)".ToLowerInvariant()] = $hit
+                }
+            }
+
+            if ($selected.Count -eq 0) {
+                return
+            }
+        }
+        else {
+            foreach ($list in $allLists) {
+                $selected["$($list.PrimarySmtpAddress)".ToLowerInvariant()] = $list
+            }
         }
 
-        # Room list(s) given: return the rooms that belong to each one.
-        foreach ($list in $RoomList) {
+        # Read room list membership. With -ListRoomLists only the selected lists are
+        # needed; otherwise read every list so the RoomList column is complete.
+        $listsToRead = if ($ListRoomLists) { @($selected.Values) } else { $allLists }
+
+        $listsByRoom = @{}      # room SMTP -> list of room list display names
+        $memberCount = @{}      # room list SMTP -> number of members
+        $roomsInSelected = @{}  # room SMTP -> $true when in a selected room list
+
+        foreach ($list in $listsToRead) {
+            $listKey = "$($list.PrimarySmtpAddress)".ToLowerInvariant()
+
             try {
-                $members = Get-DistributionGroupMember -Identity $list -ResultSize Unlimited -ErrorAction Stop
+                $members = @(Get-DistributionGroupMember -Identity "$($list.PrimarySmtpAddress)" -ResultSize Unlimited -ErrorAction Stop)
             }
             catch {
-                Write-Error "Unable to list members of room list '$list': $_"
+                Write-Warning "Unable to read members of room list '$($list.DisplayName)': $_"
                 continue
             }
 
-            $matching = $members | Where-Object { ($_.Name -like $Name) -or ($_.DisplayName -like $Name) }
+            $memberCount[$listKey] = $members.Count
 
-            foreach ($room in $matching) {
-                [pscustomobject]@{
-                    RoomList           = $list
-                    Name               = $room.Name
-                    DisplayName        = $room.DisplayName
-                    PrimarySmtpAddress = $room.PrimarySmtpAddress
+            foreach ($member in $members) {
+                $roomKey = "$($member.PrimarySmtpAddress)".ToLowerInvariant()
+                if (-not $roomKey) {
+                    continue
+                }
+
+                if (-not $listsByRoom.ContainsKey($roomKey)) {
+                    $listsByRoom[$roomKey] = [System.Collections.Generic.List[string]]::new()
+                }
+                $listsByRoom[$roomKey].Add([string]$list.DisplayName)
+
+                if ($selected.Contains($listKey)) {
+                    $roomsInSelected[$roomKey] = $true
                 }
             }
+        }
+
+        # Room list mode: return the room lists themselves.
+        if ($ListRoomLists) {
+            foreach ($list in ($selected.Values | Sort-Object -Property DisplayName)) {
+                $listKey = "$($list.PrimarySmtpAddress)".ToLowerInvariant()
+
+                $roomCount = $null
+                if ($memberCount.ContainsKey($listKey)) {
+                    $roomCount = $memberCount[$listKey]
+                }
+
+                [pscustomobject][ordered]@{
+                    Name               = $list.Name
+                    DisplayName        = $list.DisplayName
+                    PrimarySmtpAddress = "$($list.PrimarySmtpAddress)"
+                    RoomCount          = $roomCount
+                }
+            }
+            return
+        }
+
+        # Room mode: get room mailboxes and apply the filters.
+        $rooms = @(Get-EXOMailbox -RecipientTypeDetails RoomMailbox -ResultSize Unlimited |
+                Where-Object { ($_.Name -like $Name) -or ($_.DisplayName -like $Name) })
+
+        if ($patterns.Count -gt 0) {
+            $rooms = @($rooms | Where-Object {
+                    $roomsInSelected.ContainsKey("$($_.PrimarySmtpAddress)".ToLowerInvariant())
+                })
+        }
+
+        if ($rooms.Count -eq 0) {
+            return
+        }
+
+        # Room details: one Get-Place call, indexed by every identifier it exposes.
+        $placeLookup = @{}
+        if (-not $Basic) {
+            try {
+                $places = @(Get-Place -Type Room -ResultSize Unlimited -ErrorAction Stop)
+
+                foreach ($place in $places) {
+                    foreach ($propertyName in @('Identity', 'PrimarySmtpAddress', 'EmailAddress', 'ExternalDirectoryObjectId', 'DisplayName')) {
+                        $property = $place.PSObject.Properties[$propertyName]
+                        if ($property -and $property.Value) {
+                            $key = "$($property.Value)".ToLowerInvariant()
+                            if (-not $placeLookup.ContainsKey($key)) {
+                                $placeLookup[$key] = $place
+                            }
+                        }
+                    }
+                }
+            }
+            catch {
+                Write-Warning "Unable to read room details with Get-Place; Capacity, Building, Floor and City will be empty. $_"
+            }
+        }
+
+        foreach ($room in ($rooms | Sort-Object -Property DisplayName)) {
+            $roomKey = "$($room.PrimarySmtpAddress)".ToLowerInvariant()
+
+            $roomListText = ''
+            if ($listsByRoom.ContainsKey($roomKey)) {
+                $roomListText = (@($listsByRoom[$roomKey]) | Sort-Object -Unique) -join '; '
+            }
+
+            $result = [ordered]@{
+                Name               = $room.Name
+                DisplayName        = $room.DisplayName
+                PrimarySmtpAddress = "$($room.PrimarySmtpAddress)"
+                RoomList           = $roomListText
+            }
+
+            if (-not $Basic) {
+                # Match the place to the mailbox, most specific identifier first.
+                $place = $null
+                $candidateKeys = @(
+                    "$($room.PrimarySmtpAddress)",
+                    "$($room.ExternalDirectoryObjectId)",
+                    "$($room.Alias)",
+                    "$($room.Name)",
+                    "$($room.Identity)",
+                    "$($room.DisplayName)"
+                )
+                foreach ($key in $candidateKeys) {
+                    if ($key -and $placeLookup.ContainsKey($key.ToLowerInvariant())) {
+                        $place = $placeLookup[$key.ToLowerInvariant()]
+                        break
+                    }
+                }
+
+                if ($place) {
+                    $result.Capacity = $place.Capacity
+                    $result.Building = $place.Building
+                    $result.Floor    = if ($place.FloorLabel) { $place.FloorLabel } else { $place.Floor }
+                    $result.City     = $place.City
+                }
+                else {
+                    $result.Capacity = $null
+                    $result.Building = $null
+                    $result.Floor    = $null
+                    $result.City     = $null
+                }
+            }
+
+            [pscustomobject]$result
         }
     }
 }

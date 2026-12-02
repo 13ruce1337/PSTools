@@ -10,16 +10,36 @@
   `AuditLog.Read.All` Graph scope and needs Entra ID P1/P2 and a role that can
   read sign-in logs; without these, a warning is shown and the rest of the
   report still runs.
+- `Get-M365Room`: rooms now include a `RoomList` column listing every room
+  list the room belongs to (joined with `; `, empty when none) and, by default,
+  `Capacity`, `Building`, `Floor` and `City` from `Get-Place`. If `Get-Place`
+  fails, a warning is shown and those columns are empty.
+- `Get-M365Room`: new `-Basic` switch that skips the `Get-Place` lookup and
+  omits the room detail columns.
+- `Get-M365Room`: new `-ListRoomLists` switch that returns the room lists
+  themselves (`Name`, `DisplayName`, `PrimarySmtpAddress`, `RoomCount`),
+  including room lists with no rooms.
 
 ### Changed
 - `Get-M365AdminMfaReport` no longer writes a CSV file by default. The report
   is always written to the pipeline; use the new `-Export` switch to also save
   it as CSV in `-OutputPath` (default still `$env:TEMP\PSTools`). Passing
   `-OutputPath` without `-Export` shows a warning and writes no file.
+- `Get-M365Room`: every row now has the same columns, whether or not
+  `-RoomList` is used, and rows are sorted by `DisplayName`. A room in several
+  matching room lists is returned once instead of once per list.
+- `Get-M365Room`: `-RoomList` now takes wildcard patterns matched against the
+  room list `Name`, `DisplayName` or `PrimarySmtpAddress`, and warns when a
+  pattern matches no room list. Other identity forms (such as alias or GUID)
+  are no longer accepted, and `-RoomList` no longer binds from a piped
+  `PrimarySmtpAddress` property.
 
 ### Removed
 - `Get-M365AdminMfaReport`: the `-NoExport` switch, since not exporting is now
   the default. Scripts that pass `-NoExport` must remove it.
+- `Get-M365RoomList`: removed from `FunctionsToExport` in `PSTools.psd1`. The
+  manifest still listed it, but no `Public\` file defined it. Use
+  `Get-M365Room -ListRoomLists` instead.
 
 ## [0.8.0]
 

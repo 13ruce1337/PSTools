@@ -44,7 +44,6 @@
         'Get-M365MailboxSpaceReport'
         'Get-M365PasswordLastSet'
         'Get-M365Room'
-        'Get-M365RoomList'
         'Get-M365User'
 
         # Network
