@@ -253,6 +253,13 @@ function Export-ADInventory
             return
         }
 
+        $csvParams = @{ Path = $Path; Encoding = $Encoding }
+
+        # Windows PowerShell 5.1 writes a '#TYPE' line unless -NoTypeInformation
+        # is given. PowerShell 7 never writes it, and newer versions warn that
+        # the parameter is obsolete, so only pass it on Windows PowerShell.
+        if ($PSVersionTable.PSEdition -ne 'Core') { $csvParams.NoTypeInformation = $true }
+
         $Records |
             ForEach-Object {
                 $source = $_
@@ -264,7 +271,7 @@ function Export-ADInventory
                 }
                 [pscustomobject]$row
             } |
-            Export-Csv -Path $Path -NoTypeInformation -Encoding $Encoding
+            Export-Csv @csvParams
     }
 
     function ConvertTo-LdapFilterValue
