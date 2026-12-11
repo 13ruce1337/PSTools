@@ -4,15 +4,15 @@
 
 ### Added
 - ActiveDirectory: `Export-ADInventory`. Exports users, groups, group
-  memberships, computers, OUs, contacts and GPOs to one CSV file per object
-  type in a new, timestamped folder under `-OutputPath` (default
+  memberships, computers, OUs and contacts to one CSV file per object type in
+  a new, timestamped folder under `-OutputPath` (default
   `$env:TEMP\PSTools`). Exports a curated set of properties by default, or
   every attribute with `-AllProperties`. Multi-valued properties are joined
   with `; `, and files are UTF-8 with BOM so Excel opens them correctly.
   Supports `-Include`, `-SearchBase`, `-Server` and `-Credential`. If one
-  object type fails, for example because the `GroupPolicy` module is
-  missing, a warning is shown and the other types are still exported.
-  Returns a summary object per object type.
+  object type fails, for example because access is denied, a warning is
+  shown and the other types are still exported. Returns a summary object per
+  object type.
 - `Get-M365AdminMfaReport`: new `LastSignIn` column with each admin's last
   interactive sign-in (local time), so accounts that never set up MFA can be
   told apart from accounts that are unused. It is empty when the user has

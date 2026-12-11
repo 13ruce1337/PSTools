@@ -2,7 +2,7 @@ function Export-ADInventory
 {
     <#
     .SYNOPSIS
-        Exports users, groups, group memberships, computers, OUs, contacts and GPOs from Active Directory to CSV.
+        Exports users, groups, group memberships, computers, OUs and contacts from Active Directory to CSV.
 
     .DESCRIPTION
         Reads objects from on-premises Active Directory and writes one CSV file per
@@ -18,7 +18,6 @@ function Export-ADInventory
             Computers     Get-ADComputer
             OUs           Get-ADOrganizationalUnit
             Contacts      Objects with objectClass=contact
-            GPOs          Get-GPO (requires the GroupPolicy module)
 
         By default a curated, readable set of properties is exported per type.
         Use -AllProperties to export every attribute instead (the curated
@@ -35,16 +34,15 @@ function Export-ADInventory
         "Domain Computers") is not included, and there is no 5000-member limit
         as with Get-ADGroupMember.
 
-        If one object type cannot be exported (for example, access is denied
-        or the GroupPolicy module is missing), a warning is shown and the
-        remaining types are still exported.
+        If one object type cannot be exported (for example, access is denied),
+        a warning is shown and the remaining types are still exported.
 
         CSV files are written as UTF-8 with a byte order mark, so Excel opens
         them with the correct characters.
 
     .PARAMETER Include
         Object types to export. Default: all of Users, Groups, GroupMembers,
-        Computers, OUs, Contacts and GPOs.
+        Computers, OUs and Contacts.
 
     .PARAMETER OutputPath
         Folder in which the timestamped export folder is created. Created if
@@ -53,19 +51,18 @@ function Export-ADInventory
     .PARAMETER SearchBase
         Distinguished name of an OU or container to limit Users, Groups,
         Computers, OUs and Contacts to. GroupMembers covers the groups found
-        under it. Does not apply to GPOs.
+        under it.
 
     .PARAMETER Server
         Domain controller or domain to query. Default: a domain controller in
         the current user's domain.
 
     .PARAMETER Credential
-        Credentials for Active Directory queries. GPOs are always read with the
-        current user's credentials, because Get-GPO does not accept -Credential.
+        Credentials for Active Directory queries. Default: the current user.
 
     .PARAMETER AllProperties
         Export every attribute of each object instead of the curated set.
-        Not applied to GroupMembers or GPOs. Files can be large.
+        Not applied to GroupMembers. Files can be large.
 
     .EXAMPLE
         Export-ADInventory
@@ -93,8 +90,7 @@ function Export-ADInventory
 
     .NOTES
         Requires the ActiveDirectory module (RSAT: Active Directory Domain
-        Services tools). GPO export requires the GroupPolicy module (RSAT:
-        Group Policy Management tools).
+        Services tools).
 
         Read access is enough; no changes are made to Active Directory. Most
         attributes can be read by any authenticated domain user, but some
@@ -106,8 +102,8 @@ function Export-ADInventory
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [ValidateSet('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts', 'GPOs')]
-        [string[]]$Include = @('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts', 'GPOs'),
+        [ValidateSet('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts')]
+        [string[]]$Include = @('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts'),
 
         [ValidateNotNullOrEmpty()]
         [string]$OutputPath = (Join-Path $env:TEMP 'PSTools'),
@@ -278,13 +274,9 @@ function Export-ADInventory
         'Name', 'DisplayName', 'GivenName', 'Sn', 'Mail', 'TelephoneNumber', 'Company', 'Department',
         'Title', 'Description', 'MemberOf', 'WhenCreated', 'WhenChanged', 'DistinguishedName', 'ObjectGUID'
     )
-    $gpoColumns = @(
-        'DisplayName', 'Id', 'GpoStatus', 'Description', 'Owner', 'CreationTime', 'ModificationTime',
-        'UserDSVersion', 'UserSysvolVersion', 'ComputerDSVersion', 'ComputerSysvolVersion', 'WmiFilter'
-    )
 
     # Fixed order, so Groups is exported (and cached) before GroupMembers.
-    $allTypes = @('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts', 'GPOs')
+    $allTypes = @('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts')
     $types    = @($allTypes | Where-Object { $Include -contains $_ })
 
     $groupCache = $null
@@ -369,43 +361,6 @@ function Export-ADInventory
                     $properties = if ($AllProperties) { '*' } else { $contactColumns }
                     $records = @(Get-ADObject -LDAPFilter '(objectClass=contact)' -Properties $properties @searchParams | Sort-Object -Property Name)
                     $columns = @(Get-InventoryColumn -Records $records -Default $contactColumns -All:$AllProperties)
-                }
-
-                'GPOs'
-                {
-                    if (-not (Get-Module -ListAvailable -Name GroupPolicy -ErrorAction SilentlyContinue))
-                    {
-                        throw ("The GroupPolicy module (RSAT) is not installed. " +
-                            "On Windows 10/11 run (elevated): Add-WindowsCapability -Online -Name 'Rsat.GroupPolicy.Management.Tools~~~~0.0.1.0'. " +
-                            "On Windows Server run: Install-WindowsFeature GPMC.")
-                    }
-                    Import-Module GroupPolicy -ErrorAction Stop -Verbose:$false
-
-                    if ($adParams.ContainsKey('Credential'))
-                    {
-                        Write-Warning 'GPOs are read with your current credentials, because Get-GPO does not support -Credential.'
-                    }
-
-                    $gpoParams = @{ All = $true; Domain = $domain.DNSRoot; ErrorAction = 'Stop' }
-                    if ($Server) { $gpoParams.Server = $Server }
-
-                    $records = @(Get-GPO @gpoParams | Sort-Object -Property DisplayName | ForEach-Object {
-                        [pscustomobject][ordered]@{
-                            DisplayName           = $_.DisplayName
-                            Id                    = $_.Id
-                            GpoStatus             = [string]$_.GpoStatus
-                            Description           = $_.Description
-                            Owner                 = $_.Owner
-                            CreationTime          = $_.CreationTime
-                            ModificationTime      = $_.ModificationTime
-                            UserDSVersion         = $_.User.DSVersion
-                            UserSysvolVersion     = $_.User.SysvolVersion
-                            ComputerDSVersion     = $_.Computer.DSVersion
-                            ComputerSysvolVersion = $_.Computer.SysvolVersion
-                            WmiFilter             = if ($_.WmiFilter) { $_.WmiFilter.Name } else { $null }
-                        }
-                    })
-                    $columns = $gpoColumns
                 }
             }
 
