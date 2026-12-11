@@ -397,18 +397,24 @@ function Export-EntraInventory
 
                         foreach ($member in $members)
                         {
-                            $rows.Add([pscustomobject][ordered]@{
+                            # Calculated outside the hashtable: a comma inside a hashtable
+                            # literal passed directly to a method call (such as
+                            # $rows.Add(@{ ... })) is parsed as a method argument separator.
+                            $memberType = ([string]$member.'@odata.type') -replace '^#microsoft\.graph\.', ''
+
+                            $row = [pscustomobject][ordered]@{
                                 GroupDisplayName                   = $group.displayName
                                 GroupOnPremisesSamAccountName      = $group.onPremisesSamAccountName
                                 GroupId                            = $group.id
                                 MemberDisplayName                  = $member.displayName
                                 MemberUserPrincipalName            = $member.userPrincipalName
                                 MemberMail                         = $member.mail
-                                MemberObjectType                   = ([string]$member.'@odata.type') -replace '^#microsoft\.graph\.', ''
+                                MemberObjectType                   = $memberType
                                 MemberOnPremisesSamAccountName     = $member.onPremisesSamAccountName
                                 MemberOnPremisesSecurityIdentifier = $member.onPremisesSecurityIdentifier
                                 MemberId                           = $member.id
-                            })
+                            }
+                            $rows.Add($row)
                         }
                     }
                     Write-Progress -Id 1 -ParentId 0 -Activity 'Reading group members' -Completed
