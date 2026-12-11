@@ -20,13 +20,27 @@ function Export-ADInventory
             Contacts      Objects with objectClass=contact
 
         By default a curated, readable set of properties is exported per type.
-        Use -AllProperties to export every attribute instead (the curated
-        columns come first, followed by the rest in alphabetical order).
+        Use -AllProperties to export every attribute as well (the curated
+        columns always come first, followed by the rest in alphabetical order).
 
         Values are converted so they are readable in a spreadsheet:
-        multi-valued properties (such as MemberOf) are joined with '; ',
-        dates use 'yyyy-MM-dd HH:mm:ss' (local time), binary values are shown
-        as '[binary: N bytes]' and security descriptors as SDDL.
+        multi-valued properties (such as MemberOf and ProxyAddresses) are
+        joined with '; ', dates use 'yyyy-MM-dd HH:mm:ss' (local time), binary
+        values are shown as '[binary: N bytes]' and security descriptors as
+        SDDL.
+
+        Comparing with Entra ID: these columns match properties of the synced
+        objects in Entra ID (Microsoft Graph names):
+
+            ImmutableId        (Users)                   onPremisesImmutableId
+            SID                (Users, Groups, Computers) onPremisesSecurityIdentifier
+            UserPrincipalName  (Users)                   onPremisesUserPrincipalName
+            ProxyAddresses     (Users, Groups, Contacts) proxyAddresses
+
+        ImmutableId is calculated the same way as the default Entra Connect
+        source anchor: the base64 of mS-DS-ConsistencyGuid when it is set,
+        otherwise the base64 of ObjectGUID. If your Entra Connect installation
+        uses a different source anchor attribute, ImmutableId will not match.
 
         GroupMembers lists the direct members of each group in scope; members
         are found anywhere in the domain. It is based on the memberOf
@@ -61,7 +75,7 @@ function Export-ADInventory
         Credentials for Active Directory queries. Default: the current user.
 
     .PARAMETER AllProperties
-        Export every attribute of each object instead of the curated set.
+        Export every attribute of each object in addition to the curated set.
         Not applied to GroupMembers. Files can be large.
 
     .EXAMPLE
@@ -84,6 +98,14 @@ function Export-ADInventory
         Export-ADInventory -Server dc01.contoso.com -Credential (Get-Credential)
 
         Exports from a specific domain controller using other credentials.
+
+    .EXAMPLE
+        $export = Export-ADInventory -Include Users
+        $adUsers = Import-Csv ($export | Where-Object ObjectType -eq 'Users').Path
+        $adUsers | Where-Object ImmutableId -eq 'Ab12Cd34Ef56Gh78Ij90Kl=='
+
+        Exports users and finds the AD user matching an Entra ID user's
+        onPremisesImmutableId.
 
     .OUTPUTS
         PSCustomObject with ObjectType, Count, Path and Error for each exported object type.
@@ -142,6 +164,30 @@ function Export-ADInventory
         return [string]$Value
     }
 
+    function ConvertTo-ImmutableId
+    {
+        # Same as the default Entra Connect source anchor:
+        # mS-DS-ConsistencyGuid when set, otherwise ObjectGUID.
+        param($Record)
+
+        $consistencyGuid = $Record.'mS-DS-ConsistencyGuid'
+        if ($consistencyGuid -isnot [byte[]] -and $consistencyGuid -is [System.Collections.IList] -and $consistencyGuid.Count -gt 0)
+        {
+            $consistencyGuid = $consistencyGuid[0]
+        }
+        if ($consistencyGuid -is [byte[]] -and $consistencyGuid.Length -eq 16)
+        {
+            return [Convert]::ToBase64String($consistencyGuid)
+        }
+
+        if ($Record.ObjectGUID -is [guid])
+        {
+            return [Convert]::ToBase64String($Record.ObjectGUID.ToByteArray())
+        }
+
+        return $null
+    }
+
     function Get-InventoryColumn
     {
         param(
@@ -158,9 +204,10 @@ function Export-ADInventory
             foreach ($propertyName in $record.PropertyNames) { [void]$set.Add($propertyName) }
         }
 
-        $first = @($Default | Where-Object { $set.Contains($_) })
-        $rest  = @($set | Where-Object { $first -notcontains $_ } | Sort-Object)
-        return @($first + $rest)
+        # Curated columns always come first (including computed ones and those
+        # no object has a value for), then every other attribute alphabetically.
+        $rest = @($set | Where-Object { $Default -notcontains $_ } | Sort-Object)
+        return @($Default + $rest)
     }
 
     function Write-InventoryCsv
@@ -169,7 +216,9 @@ function Export-ADInventory
             [object[]]$Records,
             [string[]]$Columns,
             [string]$Path,
-            [string]$Encoding
+            [string]$Encoding,
+            # Column name -> script block that receives the record and returns the value.
+            [hashtable]$Computed = @{}
         )
 
         if (@($Records).Count -eq 0)
@@ -186,7 +235,8 @@ function Export-ADInventory
                 $row = [ordered]@{}
                 foreach ($column in $Columns)
                 {
-                    $row[$column] = ConvertTo-CsvValue -Value $source.$column
+                    $value = if ($Computed.ContainsKey($column)) { & $Computed[$column] $source } else { $source.$column }
+                    $row[$column] = ConvertTo-CsvValue -Value $value
                 }
                 [pscustomobject]$row
             } |
@@ -246,16 +296,17 @@ function Export-ADInventory
     $null = New-Item -Path $folder -ItemType Directory -Force -ErrorAction Stop
     Write-Verbose "Exporting Active Directory inventory of '$($domain.DNSRoot)' to '$folder'."
 
+    # Columns written to each CSV, in order.
     $userColumns = @(
         'Name', 'SamAccountName', 'UserPrincipalName', 'GivenName', 'Surname', 'DisplayName',
-        'EmailAddress', 'Title', 'Department', 'Company', 'Office', 'OfficePhone', 'MobilePhone',
-        'Manager', 'Enabled', 'LockedOut', 'PasswordNeverExpires', 'PasswordLastSet', 'LastLogonDate',
-        'AccountExpirationDate', 'WhenCreated', 'WhenChanged', 'Description', 'MemberOf',
-        'DistinguishedName', 'ObjectGUID', 'SID'
+        'EmailAddress', 'ProxyAddresses', 'Title', 'Department', 'Company', 'Office', 'OfficePhone',
+        'MobilePhone', 'Manager', 'Enabled', 'LockedOut', 'PasswordNeverExpires', 'PasswordLastSet',
+        'LastLogonDate', 'AccountExpirationDate', 'WhenCreated', 'WhenChanged', 'Description', 'MemberOf',
+        'DistinguishedName', 'ObjectGUID', 'SID', 'ImmutableId'
     )
     $groupColumns = @(
-        'Name', 'SamAccountName', 'GroupCategory', 'GroupScope', 'Mail', 'Description', 'ManagedBy',
-        'MemberOf', 'WhenCreated', 'WhenChanged', 'DistinguishedName', 'ObjectGUID', 'SID'
+        'Name', 'SamAccountName', 'GroupCategory', 'GroupScope', 'Mail', 'ProxyAddresses', 'Description',
+        'ManagedBy', 'MemberOf', 'WhenCreated', 'WhenChanged', 'DistinguishedName', 'ObjectGUID', 'SID'
     )
     $groupMemberColumns = @(
         'GroupName', 'GroupSamAccountName', 'GroupDistinguishedName',
@@ -271,9 +322,17 @@ function Export-ADInventory
         'WhenCreated', 'WhenChanged', 'DistinguishedName', 'ObjectGUID'
     )
     $contactColumns = @(
-        'Name', 'DisplayName', 'GivenName', 'Sn', 'Mail', 'TelephoneNumber', 'Company', 'Department',
-        'Title', 'Description', 'MemberOf', 'WhenCreated', 'WhenChanged', 'DistinguishedName', 'ObjectGUID'
+        'Name', 'DisplayName', 'GivenName', 'Sn', 'Mail', 'ProxyAddresses', 'TelephoneNumber', 'Company',
+        'Department', 'Title', 'Description', 'MemberOf', 'WhenCreated', 'WhenChanged', 'DistinguishedName',
+        'ObjectGUID'
     )
+
+    # Columns calculated from other attributes; they are not AD attributes
+    # themselves, so they must not be passed to -Properties.
+    $userComputed = @{ ImmutableId = ${function:ConvertTo-ImmutableId} }
+
+    # Attributes requested from AD in curated mode.
+    $userProperties = @($userColumns | Where-Object { -not $userComputed.ContainsKey($_) }) + 'mS-DS-ConsistencyGuid'
 
     # Fixed order, so Groups is exported (and cached) before GroupMembers.
     $allTypes = @('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts')
@@ -288,7 +347,8 @@ function Export-ADInventory
         $step++
         Write-Progress -Id 0 -Activity 'Exporting Active Directory' -Status $type -PercentComplete ((($step - 1) / $types.Count) * 100)
 
-        $path = Join-Path $folder "$type.csv"
+        $path     = Join-Path $folder "$type.csv"
+        $computed = @{}
 
         try
         {
@@ -296,9 +356,10 @@ function Export-ADInventory
             {
                 'Users'
                 {
-                    $properties = if ($AllProperties) { '*' } else { $userColumns }
+                    $properties = if ($AllProperties) { '*' } else { $userProperties }
                     $records = @(Get-ADUser -Filter * -Properties $properties @searchParams | Sort-Object -Property Name)
                     $columns = @(Get-InventoryColumn -Records $records -Default $userColumns -All:$AllProperties)
+                    $computed = $userComputed
                 }
 
                 'Groups'
@@ -364,7 +425,7 @@ function Export-ADInventory
                 }
             }
 
-            Write-InventoryCsv -Records $records -Columns $columns -Path $path -Encoding $encoding
+            Write-InventoryCsv -Records $records -Columns $columns -Path $path -Encoding $encoding -Computed $computed
             Write-Verbose "Exported $(@($records).Count) $type to '$path'."
 
             $results.Add([pscustomobject][ordered]@{
