@@ -54,6 +54,14 @@ function Export-ADInventory
         CSV files are written as UTF-8 with a byte order mark, so Excel opens
         them with the correct characters.
 
+        Running from a computer that is not joined to the domain (for example,
+        an Entra ID joined computer or a computer in another domain): pass
+        -Server and -Credential. The ActiveDirectory module connects to
+        Active Directory Web Services (ADWS) on TCP port 9389 of the domain
+        controller, so that port must be reachable; a working ping is not
+        enough. If the connection fails, the error includes hints for the
+        likely cause.
+
     .PARAMETER Include
         Object types to export. Default: all of Users, Groups, GroupMembers,
         Computers, OUs and Contacts.
@@ -68,11 +76,18 @@ function Export-ADInventory
         under it.
 
     .PARAMETER Server
-        Domain controller or domain to query. Default: a domain controller in
-        the current user's domain.
+        Domain controller or domain to query: the fully qualified name of a
+        domain controller (for example dc01.corp.contoso.com) or the domain's
+        DNS name (for example corp.contoso.com). Prefer a fully qualified name
+        over a short host name or IP address; with an IP address Kerberos
+        cannot be used. Required when this computer is not joined to the
+        domain. Default: a domain controller in the current user's domain.
 
     .PARAMETER Credential
-        Credentials for Active Directory queries. Default: the current user.
+        Credentials for Active Directory queries, as DOMAIN\user or
+        user@domain.fqdn. Required when this computer is not joined to the
+        domain, because your current sign-in is not valid there.
+        Default: the current user.
 
     .PARAMETER AllProperties
         Export every attribute of each object in addition to the curated set.
@@ -100,6 +115,14 @@ function Export-ADInventory
         Exports from a specific domain controller using other credentials.
 
     .EXAMPLE
+        Test-NetConnection dc01.corp.contoso.com -Port 9389
+        Export-ADInventory -Server dc01.corp.contoso.com -Credential (Get-Credential 'CORP\username')
+
+        From a computer that is not joined to the domain (for example, Entra ID
+        joined): checks that Active Directory Web Services is reachable, then
+        exports using an account from that domain.
+
+    .EXAMPLE
         $export = Export-ADInventory -Include Users
         $adUsers = Import-Csv ($export | Where-Object ObjectType -eq 'Users').Path
         $adUsers | Where-Object ImmutableId -eq 'Ab12Cd34Ef56Gh78Ij90Kl=='
@@ -112,7 +135,8 @@ function Export-ADInventory
 
     .NOTES
         Requires the ActiveDirectory module (RSAT: Active Directory Domain
-        Services tools).
+        Services tools), and network access to Active Directory Web Services
+        (TCP 9389) on a domain controller.
 
         Read access is enough; no changes are made to Active Directory. Most
         attributes can be read by any authenticated domain user, but some
@@ -262,6 +286,62 @@ function Export-ADInventory
         return (-join $escaped)
     }
 
+    function Get-ADConnectionHint
+    {
+        # Returns troubleshooting hints for a failed connection to Active Directory.
+        param(
+            [System.Exception]$Exception,
+            [string]$Server,
+            [bool]$HasCredential
+        )
+
+        $hints      = [System.Collections.Generic.List[string]]::new()
+        $typeName   = $Exception.GetType().FullName
+        $message    = $Exception.Message
+        $target     = if ($Server) { $Server } else { '<domain controller FQDN>' }
+        $serverDown = $typeName -eq 'Microsoft.ActiveDirectory.Management.ADServerDownException' -or
+                      $message -match 'Unable to contact the server|Web Services|default server'
+        $authFailed = $Exception -is [System.Security.Authentication.AuthenticationException] -or
+                      $typeName -eq 'System.UnauthorizedAccessException' -or
+                      $message -match 'credentials|logon failure|user name or password|target name'
+
+        if (-not $Server)
+        {
+            $hints.Add('No -Server was given. If this computer is not joined to that domain, pass -Server with a domain controller FQDN (for example dc01.corp.contoso.com) or the domain DNS name.')
+        }
+
+        if ($serverDown)
+        {
+            $hints.Add("The ActiveDirectory module connects to Active Directory Web Services on TCP port 9389, not LDAP or ICMP, so a working ping is not enough. Check with: Test-NetConnection $target -Port 9389")
+        }
+
+        if ($authFailed)
+        {
+            $hints.Add('Authentication failed. Use an account from the target domain, as DOMAIN\user or user@domain.fqdn, and check that this computer''s clock is within 5 minutes of the domain controller''s.')
+        }
+
+        if (-not $HasCredential)
+        {
+            $hints.Add("No -Credential was given, so your current sign-in was used. On a computer that is not joined to that domain (for example, Entra ID joined), pass -Credential (Get-Credential 'DOMAIN\username').")
+        }
+
+        if ($Server)
+        {
+            $hostPart = ($Server -split ':')[0]
+            $parsed   = $null
+            if ([System.Net.IPAddress]::TryParse($hostPart, [ref]$parsed))
+            {
+                $hints.Add('-Server is an IP address, so Kerberos cannot be used and NTLM may be blocked. Use the domain controller''s fully qualified name instead.')
+            }
+            elseif ($hostPart -notmatch '\.')
+            {
+                $hints.Add('-Server is a short host name. Use the domain controller''s fully qualified name (for example dc01.corp.contoso.com) so Kerberos can find it.')
+            }
+        }
+
+        return $hints.ToArray()
+    }
+
     #endregion
 
     # The ActiveDirectory module ships with RSAT, not the PowerShell Gallery.
@@ -273,9 +353,11 @@ function Export-ADInventory
     }
     Import-Module ActiveDirectory -ErrorAction Stop -Verbose:$false
 
+    $hasCredential = $Credential -ne [System.Management.Automation.PSCredential]::Empty
+
     $adParams = @{ ErrorAction = 'Stop' }
     if ($Server) { $adParams.Server = $Server }
-    if ($Credential -ne [System.Management.Automation.PSCredential]::Empty) { $adParams.Credential = $Credential }
+    if ($hasCredential) { $adParams.Credential = $Credential }
 
     $searchParams = $adParams.Clone()
     if ($SearchBase) { $searchParams.SearchBase = $SearchBase }
@@ -286,7 +368,15 @@ function Export-ADInventory
     }
     catch
     {
-        throw "Could not connect to Active Directory: $($_.Exception.Message)"
+        $hints = @(Get-ADConnectionHint -Exception $_.Exception -Server $Server -HasCredential $hasCredential)
+        $lines = @("Could not connect to Active Directory: $($_.Exception.Message)")
+        if ($hints.Count -gt 0)
+        {
+            $lines += ''
+            $lines += 'Things to check:'
+            $lines += @($hints | ForEach-Object { "  - $_" })
+        }
+        throw ($lines -join [Environment]::NewLine)
     }
 
     $encoding = if ($PSVersionTable.PSEdition -eq 'Core') { 'utf8BOM' } else { 'UTF8' }

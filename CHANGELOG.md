@@ -18,6 +18,10 @@
   Entra Connect does by default) that matches `onPremisesImmutableId`, and
   users, groups and contacts include `ProxyAddresses`. The `SID` column
   matches `onPremisesSecurityIdentifier`.
+  If the connection to Active Directory fails, the error lists likely causes,
+  such as a missing `-Server` or `-Credential` on a computer that is not
+  joined to the domain, Active Directory Web Services (TCP 9389) not being
+  reachable, or an IP address or short host name passed to `-Server`.
 - `Get-M365AdminMfaReport`: new `LastSignIn` column with each admin's last
   interactive sign-in (local time), so accounts that never set up MFA can be
   told apart from accounts that are unused. It is empty when the user has
