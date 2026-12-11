@@ -12,7 +12,7 @@
     Author                = 'Trevor Cooper'
     CompanyName           = 'Community'
     Copyright             = '(c) Trevor Cooper. All rights reserved.'
-    Description           = 'PowerShell IT toolkit: Hyper-V provisioning, Microsoft 365 administration, Intune device cleanup, user deprovisioning, disk usage reporting and more.'
+    Description           = 'PowerShell IT toolkit: Hyper-V provisioning, Microsoft 365 administration, Intune device cleanup, user deprovisioning, Active Directory export, disk usage reporting and more.'
 
     PowerShellVersion     = '5.1'
     CompatiblePSEditions  = @('Desktop', 'Core')
@@ -25,6 +25,7 @@
     FunctionsToExport     = @(
         # ActiveDirectory
         'Disable-ADUser'
+        'Export-ADInventory'
 
         # FileSystem
         'Get-DiskUsageReport'
@@ -55,7 +56,7 @@
 
     PrivateData           = @{
         PSData = @{
-            Tags         = @('IT', 'Admin', 'HyperV', 'Debian', 'Automation', 'M365', 'ExchangeOnline', 'EntraID', 'MFA', 'Groups', 'DiskUsage', 'Storage', 'Meraki', 'Networking', 'ActiveDirectory', 'Password', 'Licensing', 'Intune', 'Autopilot')
+            Tags         = @('IT', 'Admin', 'HyperV', 'Debian', 'Automation', 'M365', 'ExchangeOnline', 'EntraID', 'MFA', 'Groups', 'DiskUsage', 'Storage', 'Meraki', 'Networking', 'ActiveDirectory', 'Password', 'Licensing', 'Intune', 'Autopilot', 'CSV', 'Inventory')
             ProjectUri   = 'https://github.com/13ruce1337/PSTools'
             ReleaseNotes = 'See https://github.com/13ruce1337/PSTools/blob/main/CHANGELOG.md'
         }
