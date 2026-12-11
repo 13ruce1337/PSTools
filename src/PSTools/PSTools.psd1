@@ -12,7 +12,7 @@
     Author                = 'Trevor Cooper'
     CompanyName           = 'Community'
     Copyright             = '(c) Trevor Cooper. All rights reserved.'
-    Description           = 'PowerShell IT toolkit: Hyper-V provisioning, Microsoft 365 administration, Intune device cleanup, user deprovisioning, Active Directory export, disk usage reporting and more.'
+    Description           = 'PowerShell IT toolkit: Hyper-V provisioning, Microsoft 365 administration, Intune device cleanup, user deprovisioning, Active Directory and Entra ID export, disk usage reporting and more.'
 
     PowerShellVersion     = '5.1'
     CompatiblePSEditions  = @('Desktop', 'Core')
@@ -26,6 +26,9 @@
         # ActiveDirectory
         'Disable-ADUser'
         'Export-ADInventory'
+
+        # EntraID
+        'Export-EntraInventory'
 
         # FileSystem
         'Get-DiskUsageReport'

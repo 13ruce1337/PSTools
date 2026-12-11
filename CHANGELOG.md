@@ -22,6 +22,19 @@
   such as a missing `-Server` or `-Credential` on a computer that is not
   joined to the domain, Active Directory Web Services (TCP 9389) not being
   reachable, or an IP address or short host name passed to `-Server`.
+- EntraID: `Export-EntraInventory`, the Entra ID counterpart of
+  `Export-ADInventory`. Exports users, groups, group memberships, devices and
+  organizational contacts through Microsoft Graph to one CSV file per object
+  type in a new, timestamped folder under `-OutputPath` (default
+  `$env:TEMP\PSTools`). Columns such as `OnPremisesImmutableId`,
+  `OnPremisesSecurityIdentifier`, `OnPremisesSamAccountName` and
+  `ProxyAddresses` match columns of the AD export for comparison. Groups get a
+  calculated `GroupType` column. `-SyncedOnly` limits the export to objects
+  synced from on-premises AD. Only the Graph permissions needed for the types
+  in `-Include` are requested (`User.Read.All`, `GroupMember.Read.All`,
+  `Device.Read.All`, `OrgContact.Read.All`). If one object type fails, a
+  warning naming the required permission is shown and the other types are
+  still exported. Returns a summary object per object type.
 - `Get-M365AdminMfaReport`: new `LastSignIn` column with each admin's last
   interactive sign-in (local time), so accounts that never set up MFA can be
   told apart from accounts that are unused. It is empty when the user has

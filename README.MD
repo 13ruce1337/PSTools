@@ -25,6 +25,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 Each category links to its command reference in [`docs/`](docs/README.md).
 
 - **[Active Directory](docs/ActiveDirectory/)**: User deprovisioning and directory export to CSV (users, groups, memberships, computers, OUs and contacts) for on-premises AD. Requires RSAT (the `ActiveDirectory` module).
+- **[Entra ID](docs/EntraID/)**: Directory export to CSV (users, groups, memberships, devices and contacts), with columns that match the Active Directory export for comparison. Uses Microsoft Graph.
 - **[File System](docs/FileSystem/)**: Disk usage reports. No extra requirements.
 - **[Hyper-V](docs/HyperV/)**: Debian and Windows VM provisioning. Run from an elevated session with the Hyper-V module installed.
 - **[Intune](docs/Intune/)**: Device cleanup across Intune, Windows Autopilot and Entra ID. Uses Microsoft Graph.
