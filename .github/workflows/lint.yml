@@ -1,0 +1,47 @@
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  psscriptanalyzer:
+    name: PSScriptAnalyzer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+
+      - name: Run PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $results = @(Invoke-ScriptAnalyzer -Path ./src -Recurse -Settings ./PSScriptAnalyzerSettings.psd1)
+
+          foreach ($r in $results) {
+              # Repo-relative path with forward slashes so annotations map to the PR diff
+              $file = (Resolve-Path -Path $r.ScriptPath -Relative) -replace '^\.[\\/]', '' -replace '\\', '/'
+              $level = if ($r.Severity -in 'Error', 'ParseError') { 'error' } else { 'warning' }
+
+              # Escape characters that GitHub workflow commands treat specially
+              $message = $r.Message -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
+
+              Write-Output "::$level file=$file,line=$($r.Line),col=$($r.Column),title=$($r.RuleName)::$message"
+          }
+
+          if ($results.Count -gt 0) {
+              $results | Format-Table Severity, RuleName, ScriptName, Line, Message -AutoSize -Wrap
+          }
+
+          $errors = @($results | Where-Object { $_.Severity -in 'Error', 'ParseError' })
+          $warnings = $results.Count - $errors.Count
+
+          if ($errors.Count -gt 0) {
+              throw "PSScriptAnalyzer found $($errors.Count) error(s) and $warnings warning(s)."
+          }
+
+          Write-Output "No PSScriptAnalyzer errors. Warnings: $warnings"
