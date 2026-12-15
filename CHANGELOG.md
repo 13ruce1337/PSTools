@@ -3,6 +3,17 @@
 ## [Unreleased]
 
 ### Added
+- M365: `New-M365User`. Creates a cloud user through Microsoft Graph from a
+  `-UserPrincipalName`, with optional `-FirstName`, `-LastName`,
+  `-DisplayName`, `-Password` and `-UsageLocation`. The display name defaults
+  to first and last name, or to the UPN prefix, and the mail nickname is built
+  from the UPN prefix. When `-Password` is not given, a random 16-character
+  password is generated and returned once in the `GeneratedPassword` property.
+  Users must change the password at first sign-in unless
+  `-NoPasswordChangeRequired` is used. Checks that the UPN is not already in
+  use, supports `-WhatIf` / `-Confirm`, accepts pipeline input by property
+  name (for example from `Import-Csv`), and requests the `User.ReadWrite.All`
+  Graph scope. No licenses are assigned.
 - ActiveDirectory: `Export-ADInventory`. Exports users, groups, group
   memberships, computers, OUs and contacts to one CSV file per object type in
   a new, timestamped folder under `-OutputPath` (default
