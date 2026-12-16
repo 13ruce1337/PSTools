@@ -6,10 +6,10 @@ function Export-EntraInventory
 
     .DESCRIPTION
         Reads objects from Entra ID through Microsoft Graph and writes one CSV
-        file per object type into a new, timestamped folder under -OutputPath,
-        for example:
+        file per object type into a new, timestamped folder under -OutputPath
+        (the current directory by default), for example:
 
-            $env:TEMP\PSTools\EntraInventory_contoso.com_20250101_120000\Users.csv
+            .\EntraInventory_contoso.com_20250101_120000\Users.csv
 
         It is the Entra ID counterpart of Export-ADInventory, so the two
         exports can be compared.
@@ -63,7 +63,7 @@ function Export-EntraInventory
 
     .PARAMETER OutputPath
         Folder in which the timestamped export folder is created. Created if
-        it does not exist. Default: $env:TEMP\PSTools.
+        it does not exist. Default: the current file system directory.
 
     .PARAMETER SyncedOnly
         Export only objects synced from on-premises Active Directory
@@ -74,7 +74,7 @@ function Export-EntraInventory
         Export-EntraInventory
 
         Exports all object types from the connected tenant to a new folder
-        under $env:TEMP\PSTools and returns a summary per object type.
+        in the current directory and returns a summary per object type.
 
     .EXAMPLE
         Export-EntraInventory -Include Users, Groups -SyncedOnly -OutputPath C:\Reports
@@ -119,8 +119,10 @@ function Export-EntraInventory
         [ValidateSet('Users', 'Groups', 'GroupMembers', 'Devices', 'Contacts')]
         [string[]]$Include = @('Users', 'Groups', 'GroupMembers', 'Devices', 'Contacts'),
 
+        # Current file system directory, even if the current location is on another
+        # provider's drive (such as AD: or HKLM:).
         [ValidateNotNullOrEmpty()]
-        [string]$OutputPath = (Join-Path $env:TEMP 'PSTools'),
+        [string]$OutputPath = (Get-Location -PSProvider FileSystem).ProviderPath,
 
         [switch]$SyncedOnly
     )

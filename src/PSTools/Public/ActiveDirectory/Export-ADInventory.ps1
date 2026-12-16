@@ -6,9 +6,10 @@ function Export-ADInventory
 
     .DESCRIPTION
         Reads objects from on-premises Active Directory and writes one CSV file per
-        object type into a new, timestamped folder under -OutputPath, for example:
+        object type into a new, timestamped folder under -OutputPath (the current
+        directory by default), for example:
 
-            $env:TEMP\PSTools\ADInventory_contoso.com_20250101_120000\Users.csv
+            .\ADInventory_contoso.com_20250101_120000\Users.csv
 
         Object types (select with -Include; all are exported by default):
 
@@ -68,7 +69,8 @@ function Export-ADInventory
 
     .PARAMETER OutputPath
         Folder in which the timestamped export folder is created. Created if
-        it does not exist. Default: $env:TEMP\PSTools.
+        it does not exist. Default: the current file system directory (also
+        when the current location is the AD: drive).
 
     .PARAMETER SearchBase
         Distinguished name of an OU or container to limit Users, Groups,
@@ -96,8 +98,8 @@ function Export-ADInventory
     .EXAMPLE
         Export-ADInventory
 
-        Exports all object types from the current domain to a new folder under
-        $env:TEMP\PSTools and returns a summary per object type.
+        Exports all object types from the current domain to a new folder in
+        the current directory and returns a summary per object type.
 
     .EXAMPLE
         Export-ADInventory -Include Users, Computers -OutputPath C:\Reports
@@ -151,8 +153,10 @@ function Export-ADInventory
         [ValidateSet('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts')]
         [string[]]$Include = @('Users', 'Groups', 'GroupMembers', 'Computers', 'OUs', 'Contacts'),
 
+        # Current file system directory, even if the current location is on another
+        # provider's drive (such as AD: from the ActiveDirectory module).
         [ValidateNotNullOrEmpty()]
-        [string]$OutputPath = (Join-Path $env:TEMP 'PSTools'),
+        [string]$OutputPath = (Get-Location -PSProvider FileSystem).ProviderPath,
 
         [ValidateNotNullOrEmpty()]
         [string]$SearchBase,
