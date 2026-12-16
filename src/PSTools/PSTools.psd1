@@ -49,6 +49,8 @@
         'Get-M365PasswordLastSet'
         'Get-M365Room'
         'Get-M365User'
+        'New-M365User'
+        'Set-M365UserPassword'
 
         # Network
         'Get-MerakiFirmware'
