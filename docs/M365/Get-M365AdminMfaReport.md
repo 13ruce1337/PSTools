@@ -9,7 +9,7 @@ Reports the MFA registration status of every Entra ID directory role holder.
 ### __AllParameterSets
 
 ```
-Get-M365AdminMfaReport [[-OutputPath] <string>] [-IncludeEligible] [-Export]
+Get-M365AdminMfaReport [[-OutputPath] <string>] [-IncludeEligible] [-Export] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -34,6 +34,13 @@ methods and classifies their MFA strength:
 Its members live in the
                                partner's tenant, so their MFA cannot be read here.
 
+Each row also includes LastSignIn, the user's last interactive sign-in
+(local time).
+An empty LastSignIn means the user has never signed in, or
+sign-in data is not available in this tenant (a warning is shown).
+Use it
+to tell accounts that never set up MFA apart from accounts that are unused.
+
 Report objects are written to the pipeline.
 Use -Export to also save
 them to a CSV file in -OutputPath.
@@ -57,6 +64,16 @@ Get-M365AdminMfaReport -IncludeEligible -Export -OutputPath C:\Temp
 ### EXAMPLE 4
 
 Get-M365AdminMfaReport | Where-Object MfaStatus -notin 'Enabled', 'Phishing-resistant'
+
+### EXAMPLE 5
+
+Get-M365AdminMfaReport |
+    Where-Object { $_.MfaStatus -in 'Disabled', 'Weak (phone only)' -and
+                   (-not $_.LastSignIn -or $_.LastSignIn -lt (Get-Date).AddDays(-30)) }
+
+Lists admins without app/token-based MFA who have not signed in for 30 days
+(or ever).
+These are often accounts that were set up but never used.
 
 ## PARAMETERS
 
@@ -140,8 +157,15 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 Requires the Microsoft.Graph.Authentication module and the delegated scopes:
     User.Read.All, RoleManagement.Read.Directory, GroupMember.Read.All,
-    UserAuthenticationMethod.Read.All
+    UserAuthenticationMethod.Read.All, AuditLog.Read.All
 An existing Graph session with these scopes is reused.
+
+LastSignIn comes from the user's signInActivity, which requires an
+Entra ID P1/P2 license and a role that can read sign-in logs (for
+example Global Reader, Reports Reader or Security Reader).
+If it cannot
+be read, LastSignIn is left empty and the rest of the report still runs.
+Entra ID updates this value with a delay of up to a few hours.
 
 
 ## RELATED LINKS

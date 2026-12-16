@@ -5,6 +5,13 @@
 | Command | Synopsis |
 |---|---|
 | [Disable-ADUser](ActiveDirectory/Disable-ADUser.md) | Deprovisions a user in on-premises Active Directory. |
+| [Export-ADInventory](ActiveDirectory/Export-ADInventory.md) | Exports users, groups, group memberships, computers, OUs and contacts from Active Directory to CSV. |
+
+## Entra ID
+
+| Command | Synopsis |
+|---|---|
+| [Export-EntraInventory](EntraID/Export-EntraInventory.md) | Exports users, groups, group memberships, devices and contacts from Entra ID to CSV. |
 
 ## File System
 
@@ -37,6 +44,8 @@
 | [Get-M365PasswordLastSet](M365/Get-M365PasswordLastSet.md) | Shows the Microsoft 365 users whose password was set longest ago. |
 | [Get-M365Room](M365/Get-M365Room.md) | Gets Microsoft 365 room mailboxes and the room lists they belong to. |
 | [Get-M365User](M365/Get-M365User.md) | Shows a brief overview of a Microsoft 365 user, similar to the user page in the Microsoft 365 admin center. |
+| [New-M365User](M365/New-M365User.md) | Creates a new Microsoft 365 (Entra ID) user. |
+| [Set-M365UserPassword](M365/Set-M365UserPassword.md) | Resets the password of one or more Microsoft 365 (Entra ID) users. |
 
 ## Network
 

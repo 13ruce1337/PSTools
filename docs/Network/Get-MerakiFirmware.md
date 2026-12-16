@@ -9,7 +9,7 @@ Get Meraki Firmware
 ### __AllParameterSets
 
 ```
-Get-MerakiFirmware [-api_key] <string>
+Get-MerakiFirmware [-api_key] <string> [<CommonParameters>]
 ```
 
 ## ALIASES

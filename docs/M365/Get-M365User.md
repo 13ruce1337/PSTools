@@ -10,7 +10,7 @@ in the Microsoft 365 admin center.
 ### __AllParameterSets
 
 ```
-Get-M365User [-Identity] <string[]> [-SkipMailbox] [-PassThru]
+Get-M365User [-Identity] <string[]> [-SkipMailbox] [-PassThru] [<CommonParameters>]
 ```
 
 ## ALIASES

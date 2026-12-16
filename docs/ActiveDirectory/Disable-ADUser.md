@@ -11,7 +11,7 @@ Deprovisions a user in on-premises Active Directory.
 ```
 Disable-ADUser [-Identity] <string[]> [-Date <string>] [-ExcludeGroup <string[]>]
  [-TargetOU <string>] [-ResetPassword] [-HideFromAddressList] [-Server <string>]
- [-Credential <pscredential>] [-PassThru] [-WhatIf] [-Confirm]
+ [-Credential <pscredential>] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## ALIASES

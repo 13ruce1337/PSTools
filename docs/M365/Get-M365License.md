@@ -11,7 +11,7 @@ that are assigned but not used.
 
 ```
 Get-M365License [[-DaysInactive] <int>] [[-OutputPath] <string>] [-IncludeDisabled] [-Export]
- [-PassThru]
+ [-PassThru] [<CommonParameters>]
 ```
 
 ## ALIASES

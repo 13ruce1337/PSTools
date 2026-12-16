@@ -10,6 +10,7 @@ Lists the user members of an Entra ID / Microsoft 365 group, optionally exportin
 
 ```
 Get-M365GroupMember [-GroupName] <string[]> [-Transitive] [-Export] [-OutputPath <string>]
+ [<CommonParameters>]
 ```
 
 ## ALIASES

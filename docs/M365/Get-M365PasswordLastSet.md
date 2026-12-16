@@ -10,7 +10,7 @@ Shows the Microsoft 365 users whose password was set longest ago.
 
 ```
 Get-M365PasswordLastSet [[-Identity] <string[]>] [-Top <int>] [-EnabledOnly] [-Export]
- [-OutputPath <string>] [-PassThru]
+ [-OutputPath <string>] [-PassThru] [<CommonParameters>]
 ```
 
 ## ALIASES
