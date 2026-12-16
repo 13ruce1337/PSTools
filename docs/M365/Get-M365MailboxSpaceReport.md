@@ -11,6 +11,7 @@ Analyzes where space is being used in an Exchange Online mailbox.
 ```
 Get-M365MailboxSpaceReport [-Identity] <string> [-Days <int>] [-MinimumSizeMB <double>]
  [-ChunkDays <int>] [-OutputPath <string>] [-NoExport] [-PassThru] [-UserPrincipalName <string>]
+ [<CommonParameters>]
 ```
 
 ## ALIASES

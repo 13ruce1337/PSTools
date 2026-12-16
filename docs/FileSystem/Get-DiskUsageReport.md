@@ -9,7 +9,7 @@ Shows the largest folders (recursively) and the largest files under a path.
 ### __AllParameterSets
 
 ```
-Get-DiskUsageReport [[-Path] <string[]>] [-Top <int>] [-PassThru]
+Get-DiskUsageReport [[-Path] <string[]>] [-Top <int>] [-PassThru] [<CommonParameters>]
 ```
 
 ## ALIASES

@@ -11,14 +11,14 @@ Removes devices from Intune by serial number, and optionally from Windows Autopi
 ```
 Remove-IntuneDevice [-SerialNumber] <string> [[-Hostname] <string>] [-IncludeAutopilot]
  [-IncludeEntra] [-TimeoutSeconds <int>] [-PollIntervalSeconds <int>] [-Force] [-UseWAM] [-WhatIf]
- [-Confirm]
+ [-Confirm] [<CommonParameters>]
 ```
 
 ### Csv
 
 ```
 Remove-IntuneDevice -CsvPath <string> [-IncludeAutopilot] [-IncludeEntra] [-TimeoutSeconds <int>]
- [-PollIntervalSeconds <int>] [-Force] [-UseWAM] [-WhatIf] [-Confirm]
+ [-PollIntervalSeconds <int>] [-Force] [-UseWAM] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## ALIASES

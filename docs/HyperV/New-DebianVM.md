@@ -12,7 +12,7 @@ Creates and starts a Generation 2 Hyper-V VM from a Debian cloud image.
 New-DebianVM [-Name] <string> -RootPassword <securestring> [-CpuCount <int>] [-MemoryGB <int>]
  [-DiskGB <int>] [-BaseVhdxPath <string>] [-BaseImageUrl <string>] [-RebuildBaseImage]
  [-SeedsPath <string>] [-SwitchName <string>] [-OscdimgPath <string>] [-IsoBootDelaySeconds <int>]
- [-WhatIf] [-Confirm]
+ [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## ALIASES

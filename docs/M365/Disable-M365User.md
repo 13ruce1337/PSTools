@@ -10,7 +10,7 @@ Deprovisions a user in Microsoft 365 (Exchange Online + Entra ID).
 
 ```
 Disable-M365User [-UserPrincipalName] <string> [-ManagerUserPrincipalName] <string>
- [[-Date] <string>] [[-ExcludeGroup] <string[]>]
+ [[-Date] <string>] [[-ExcludeGroup] <string[]>] [<CommonParameters>]
 ```
 
 ## ALIASES

@@ -49,6 +49,7 @@ $publicPath   = Join-Path $moduleRoot 'Public'
 # Friendly names for category folders. Folders not listed use their folder name.
 $categoryNames = @{
     ActiveDirectory = 'Active Directory'
+    EntraID         = 'Entra ID'
     FileSystem      = 'File System'
     HyperV          = 'Hyper-V'
     Intune          = 'Intune'
