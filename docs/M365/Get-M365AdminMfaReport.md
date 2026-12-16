@@ -9,7 +9,7 @@ Reports the MFA registration status of every Entra ID directory role holder.
 ### __AllParameterSets
 
 ```
-Get-M365AdminMfaReport [[-OutputPath] <string>] [-IncludeEligible] [-NoExport]
+Get-M365AdminMfaReport [[-OutputPath] <string>] [-IncludeEligible] [-Export]
 ```
 
 ## ALIASES
@@ -34,8 +34,9 @@ methods and classifies their MFA strength:
 Its members live in the
                                partner's tenant, so their MFA cannot be read here.
 
-Report objects are written to the pipeline and exported to CSV in
--OutputPath unless -NoExport is specified.
+Report objects are written to the pipeline.
+Use -Export to also save
+them to a CSV file in -OutputPath.
 
 ## EXAMPLES
 
@@ -45,13 +46,40 @@ Get-M365AdminMfaReport | Format-Table -AutoSize
 
 ### EXAMPLE 2
 
-Get-M365AdminMfaReport -IncludeEligible -OutputPath C:\Temp
+Get-M365AdminMfaReport -Export
+
+Exports the report to a CSV file in $env:TEMP\PSTools.
 
 ### EXAMPLE 3
 
-Get-M365AdminMfaReport -NoExport | Where-Object MfaStatus -notin 'Enabled', 'Phishing-resistant'
+Get-M365AdminMfaReport -IncludeEligible -Export -OutputPath C:\Temp
+
+### EXAMPLE 4
+
+Get-M365AdminMfaReport | Where-Object MfaStatus -notin 'Enabled', 'Phishing-resistant'
 
 ## PARAMETERS
+
+### -Export
+
+Also write the report to a CSV file in -OutputPath.
+
+```yaml
+Type: System.Management.Automation.SwitchParameter
+DefaultValue: False
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
 
 ### -IncludeEligible
 
@@ -74,30 +102,9 @@ AcceptedValues: []
 HelpMessage: ''
 ```
 
-### -NoExport
-
-Do not write a CSV file.
-
-```yaml
-Type: System.Management.Automation.SwitchParameter
-DefaultValue: False
-SupportsWildcards: false
-Aliases: []
-ParameterSets:
-- Name: (All)
-  Position: Named
-  IsRequired: false
-  ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
-  ValueFromRemainingArguments: false
-DontShow: false
-AcceptedValues: []
-HelpMessage: ''
-```
-
 ### -OutputPath
 
-Folder for the CSV export.
+Folder for the CSV export when -Export is used.
 Created if it does not exist.
 Default: $env:TEMP\PSTools
 

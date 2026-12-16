@@ -1,5 +1,89 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- M365: `New-M365User`. Creates a cloud user through Microsoft Graph from a
+  `-UserPrincipalName`, with optional `-FirstName`, `-LastName`,
+  `-DisplayName`, `-Password` and `-UsageLocation`. The display name defaults
+  to first and last name, or to the UPN prefix, and the mail nickname is built
+  from the UPN prefix. When `-Password` is not given, a random 16-character
+  password is generated and returned once in the `GeneratedPassword` property.
+  Users must change the password at first sign-in unless
+  `-NoPasswordChangeRequired` is used. Checks that the UPN is not already in
+  use, supports `-WhatIf` / `-Confirm`, accepts pipeline input by property
+  name (for example from `Import-Csv`), and requests the `User.ReadWrite.All`
+  Graph scope. No licenses are assigned.
+- ActiveDirectory: `Export-ADInventory`. Exports users, groups, group
+  memberships, computers, OUs and contacts to one CSV file per object type in
+  a new, timestamped folder under `-OutputPath` (default
+  `$env:TEMP\PSTools`). Exports a curated set of properties by default, or
+  every attribute as well with `-AllProperties` (curated columns always come
+  first). Multi-valued properties are joined with `; `, and files are UTF-8
+  with BOM so Excel opens them correctly. Supports `-Include`, `-SearchBase`,
+  `-Server` and `-Credential`. If one object type fails, for example because
+  access is denied, a warning is shown and the other types are still
+  exported. Returns a summary object per object type.
+  For comparing with Entra ID, users include an `ImmutableId` column (base64
+  of `mS-DS-ConsistencyGuid`, or of `ObjectGUID` when that is not set, as
+  Entra Connect does by default) that matches `onPremisesImmutableId`, and
+  users, groups and contacts include `ProxyAddresses`. The `SID` column
+  matches `onPremisesSecurityIdentifier`.
+  If the connection to Active Directory fails, the error lists likely causes,
+  such as a missing `-Server` or `-Credential` on a computer that is not
+  joined to the domain, Active Directory Web Services (TCP 9389) not being
+  reachable, or an IP address or short host name passed to `-Server`.
+- EntraID: `Export-EntraInventory`, the Entra ID counterpart of
+  `Export-ADInventory`. Exports users, groups, group memberships, devices and
+  organizational contacts through Microsoft Graph to one CSV file per object
+  type in a new, timestamped folder under `-OutputPath` (default
+  `$env:TEMP\PSTools`). Columns such as `OnPremisesImmutableId`,
+  `OnPremisesSecurityIdentifier`, `OnPremisesSamAccountName` and
+  `ProxyAddresses` match columns of the AD export for comparison. Groups get a
+  calculated `GroupType` column. `-SyncedOnly` limits the export to objects
+  synced from on-premises AD. Only the Graph permissions needed for the types
+  in `-Include` are requested (`User.Read.All`, `GroupMember.Read.All`,
+  `Device.Read.All`, `OrgContact.Read.All`). If one object type fails, a
+  warning naming the required permission is shown and the other types are
+  still exported. Returns a summary object per object type.
+- `Get-M365AdminMfaReport`: new `LastSignIn` column with each admin's last
+  interactive sign-in (local time), so accounts that never set up MFA can be
+  told apart from accounts that are unused. It is empty when the user has
+  never signed in or sign-in data is unavailable. Reading it adds the
+  `AuditLog.Read.All` Graph scope and needs Entra ID P1/P2 and a role that can
+  read sign-in logs; without these, a warning is shown and the rest of the
+  report still runs.
+- `Get-M365Room`: rooms now include a `RoomList` column listing every room
+  list the room belongs to (joined with `; `, empty when none) and, by default,
+  `Capacity`, `Building`, `Floor` and `City` from `Get-Place`. If `Get-Place`
+  fails, a warning is shown and those columns are empty.
+- `Get-M365Room`: new `-Basic` switch that skips the `Get-Place` lookup and
+  omits the room detail columns.
+- `Get-M365Room`: new `-ListRoomLists` switch that returns the room lists
+  themselves (`Name`, `DisplayName`, `PrimarySmtpAddress`, `RoomCount`),
+  including room lists with no rooms.
+
+### Changed
+- `Get-M365AdminMfaReport` no longer writes a CSV file by default. The report
+  is always written to the pipeline; use the new `-Export` switch to also save
+  it as CSV in `-OutputPath` (default still `$env:TEMP\PSTools`). Passing
+  `-OutputPath` without `-Export` shows a warning and writes no file.
+- `Get-M365Room`: every row now has the same columns, whether or not
+  `-RoomList` is used, and rows are sorted by `DisplayName`. A room in several
+  matching room lists is returned once instead of once per list.
+- `Get-M365Room`: `-RoomList` now takes wildcard patterns matched against the
+  room list `Name`, `DisplayName` or `PrimarySmtpAddress`, and warns when a
+  pattern matches no room list. Other identity forms (such as alias or GUID)
+  are no longer accepted, and `-RoomList` no longer binds from a piped
+  `PrimarySmtpAddress` property.
+
+### Removed
+- `Get-M365AdminMfaReport`: the `-NoExport` switch, since not exporting is now
+  the default. Scripts that pass `-NoExport` must remove it.
+- `Get-M365RoomList`: removed from `FunctionsToExport` in `PSTools.psd1`. The
+  manifest still listed it, but no `Public\` file defined it. Use
+  `Get-M365Room -ListRoomLists` instead.
+
 ## [0.8.0]
 
 ### Added
