@@ -90,6 +90,10 @@ function Set-M365UserPassword {
 
     Synced users can only be reset when password writeback is enabled.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSAvoidUsingUserNameAndPasswordParams', '',
+        Justification = 'UserPrincipalName identifies the target account and Password is the new value (SecureString); they are not sign-in credentials, so PSCredential does not apply.'
+    )]
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
     [OutputType([pscustomobject])]
     param(
